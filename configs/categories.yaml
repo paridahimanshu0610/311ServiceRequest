@@ -1,0 +1,47 @@
+# Maps raw 311 complaint types to a small set of categories.
+# Rules are checked top to bottom. The first match wins.
+# Patterns are case-insensitive regular expressions (searched anywhere in the text).
+# Anything unmatched goes to the default category.
+# Refine this after looking at the "other" report in notebooks/01_eda.ipynb.
+default: other
+categories:
+  - name: fireworks
+    patterns: ["firework"]
+  - name: noise
+    patterns: ["^noise"]
+  - name: heat_hot_water
+    patterns: ["\\bheat", "hot water"]
+  - name: covid_compliance
+    patterns: ["covid", "face covering", "social distancing", "mass gathering", "reopening", "quarantine", "vaccin"]
+  - name: building_construction
+    patterns: ["construction", "^building", "scaffold", "boiler", "special projects inspection", "emergency response team", "site safety", "outside building", "real time enforcement", "investigations and discipline"]
+  - name: housing_maintenance
+    patterns: ["^plumbing", "^paint", "^water leak", "^electric", "^door/window", "^flooring", "^appliance",
+               "^unsanitary condition", "^elevator", "^mold", "^lead", "^safety", "^general$"]
+  - name: vehicles_parking
+    patterns: ["parking", "blocked driveway", "derelict vehicle", "abandoned vehicle"]
+  - name: street_infrastructure
+    patterns: ["street condition", "street light", "traffic", "sidewalk", "highway", "pothole", "curb", "bridge", "street sign", "bus stop"]
+  - name: snow_ice
+    patterns: ["^snow"]
+  - name: sanitation_enforcement
+    patterns: ["obstruction", "illegal posting", "other enforcement"]
+  - name: sanitation_pests
+    patterns: ["missed collection", "dirty", "sanitation", "bulky", "litter", "garbage", "recycl", "rodent",
+               "dumping", "trash", "graffiti", "dead animal", "overflowing",
+               "residential disposal", "street sweeping", "sweeping", "electronics waste",
+               "commercial disposal", "dumpster", "abandoned bike", "derelict bicycle", "lot condition", "vacant lot", "pigeon", "wood pile"]
+  - name: water_sewer
+    patterns: ["water system", "sewer", "catch basin", "water quality", "hydrant", "sewage", "water conservation", "water maintenance", "drinking water", "industrial waste"]
+  - name: homeless_services
+    patterns: ["homeless", "encampment"]
+  - name: public_safety
+    patterns: ["non-emergency police", "drug activity", "panhandling"]
+  - name: business_regulation
+    patterns: ["consumer complaint", "food establishment", "food poison", "lost property", "vend", "taxi", "for hire", "outdoor dining", "day care", "tattoo", "cannabis"]
+  - name: environmental_health
+    patterns: ["air quality", "indoor air", "mosquito", "standing water", "bees", "asbestos", "hazardous materials", "poison ivy"]
+  - name: animals_parks
+    patterns: ["animal", "^park", "maintenance or facility", "lifeguard", "park rules", "^drinking$", "smoking", "unleashed dog", "urinating", "bike/roller", "e-scooter", "bike rack", "uprooted stump", "beach/pool"]
+  - name: trees
+    patterns: ["\\btree"]

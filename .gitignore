@@ -37,9 +37,9 @@ credentials.json
 # ==============================
 # Data Files
 # ==============================
-data/raw/
-data/interim/
-data/processed/
+data/*
+docs/
+!data/**/.gitkeep
 *.csv
 *.parquet
 *.xlsx

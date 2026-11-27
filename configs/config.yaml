@@ -1,0 +1,29 @@
+socrata:
+  domain: data.cityofnewyork.us
+  dataset_id: erm2-nwe9
+  page_size: 50000        # SODA JSON endpoint allows up to 50,000 rows per request
+  timeout_seconds: 120
+  max_retries: 5
+
+data:
+  start_month: "2020-01"
+  raw_dir: data/raw
+  silver_dir: data/silver
+
+ingestion:
+  # Columns pulled in "events" mode (one row per 311 request).
+  # closed_date and status are only used later for the resolution-time module.
+  event_columns:
+    - unique_key
+    - created_date
+    - closed_date
+    - agency
+    - complaint_type
+    - descriptor
+    - borough
+    - incident_zip
+    - community_board
+    - open_data_channel_type
+    - status
+    - latitude
+    - longitude

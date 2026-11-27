@@ -1,0 +1,12 @@
+# Phase 1: data ingestion and EDA
+requests>=2.31
+pandas>=2.1
+pyarrow>=14.0
+duckdb>=1.0
+numpy>=1.26
+scipy>=1.11
+matplotlib>=3.8
+pyyaml>=6.0
+python-dotenv>=1.0
+tqdm>=4.66
+jupyter>=1.0
