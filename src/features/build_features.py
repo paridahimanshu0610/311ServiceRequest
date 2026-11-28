@@ -135,9 +135,9 @@ def build_feature_table(daily: pd.DataFrame, horizon: int, lags=(7, 14, 21, 28),
 
     # Calendar features are known in advance, so they are safe
     d = out["day"]
-    out["dow"] = d.dt.dayofweek.astype("int8")
+    out["dow"] = d.dt.day_of_week.astype("int8")
     out["month"] = d.dt.month.astype("int8")
-    out["dayofyear"] = d.dt.dayofyear.astype("int16")
+    out["dayofyear"] = d.dt.day_of_year.astype("int16")
     out["weekofyear"] = d.dt.isocalendar().week.astype("int16")
     out["is_weekend"] = (out["dow"] >= 5).astype("int8")
     hol = USFederalHolidayCalendar().holidays(start=d.min() - pd.Timedelta(days=2), end=d.max() + pd.Timedelta(days=2))

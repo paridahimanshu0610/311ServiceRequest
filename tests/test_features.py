@@ -11,7 +11,7 @@ CATS, BOROS = ["noise", "heat_hot_water"], ["BRONX", "QUEENS"]
 def make_daily(n_days=150, seed=0, drop_some=True):
     rng = np.random.default_rng(seed)
     days = pd.date_range("2024-01-01", periods=n_days)
-    rows = [(d, c, b, int(rng.poisson(50 + 10 * (d.dayofweek < 5))))
+    rows = [(d, c, b, int(rng.poisson(50 + 10 * (d.day_of_week < 5))))
             for d in days for c in CATS for b in BOROS]
     df = pd.DataFrame(rows, columns=["day", "category", "borough", "n"])
     if drop_some:  # remove a few rows: they must come back as zeros

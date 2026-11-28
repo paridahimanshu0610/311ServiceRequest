@@ -20,7 +20,7 @@ def make_table(h=1, n_days=330, seed=0):
     for d in days:
         for c in CATS:
             for b in BOROS:
-                lam = 60 + 15 * (d.dayofweek < 5) + (0.1 * (d - days[0]).days if c == "noise" else 0)
+                lam = 60 + 15 * (d.day_of_week < 5) + (0.1 * (d - days[0]).days if c == "noise" else 0)
                 rows.append((d, c, b, int(rng.poisson(lam))))
     daily = complete_grid(pd.DataFrame(rows, columns=["day", "category", "borough", "n"]), CATS, BOROS, drop_last_days=0)
     return daily, build_feature_table(daily, h)

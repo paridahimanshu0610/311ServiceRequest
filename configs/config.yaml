@@ -62,3 +62,24 @@ lightgbm:
   colsample_bytree: 0.8
   reg_lambda: 1.0
   random_state: 42
+
+# ---------------------------------------------------------------- Phase 3 (drift + retraining)
+# Anything left out falls back to the defaults in src/retraining/replay_experiment.py
+retraining:
+  horizon: 1                      # E1 to E4 run at horizon 1 only
+  calibration: {start: "2024-01-01", end: "2024-12-31"}   # thresholds and window are chosen on this year
+  replay:      {start: "2025-01-01", end: null}            # the replay (test) period
+  model:
+    window_days: null             # set by E1 (None = all history)
+    lgbm: {n_estimators: 150, learning_rate: 0.1}
+  freshness:
+    windows: [60, 120, 240, 365, null]    # null = all history
+    ages: [0, 28, 84, 168]
+    block_days: 28
+  # events = dates you know something changed. Used to score detection delay and recovery time.
+  # Dates marked approx are estimates. Check them against your plots.
+  events:
+    - {name: noise_drop_2025-01,        category: noise,            start: "2025-01-14", family: label}
+    - {name: heat_season_start_2025,    category: heat_hot_water,   start: "2025-10-01", family: label}   # approx
+    - {name: sanitation_shift_2026,     category: sanitation_pests, start: "2026-02-01", family: label}   # approx
+    - {name: heat_season_start_2026,    category: heat_hot_water,   start: "2026-10-01", family: label}   # approx
