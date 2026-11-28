@@ -9,6 +9,7 @@ data:
   start_month: "2020-01"
   raw_dir: data/raw
   silver_dir: data/silver
+  gold_dir: data/gold
 
 ingestion:
   # Columns pulled in "events" mode (one row per 311 request).
@@ -27,3 +28,37 @@ ingestion:
     - status
     - latitude
     - longitude
+
+# ---------------------------------------------------------------- Phase 2
+forecast:
+  # 4 categories x 5 boroughs = 20 daily series
+  categories: [noise, heat_hot_water, vehicles_parking, sanitation_pests]
+  boroughs: [BRONX, BROOKLYN, MANHATTAN, QUEENS, "STATEN ISLAND"]
+  horizons: [1, 7]            # forecast 1 day and 7 days ahead
+  lags: [7, 14, 21, 28]       # same-weekday lags. Only lags >= horizon are used.
+  rolling_windows: [7, 28]    # computed on data up to the forecast origin
+  quantiles: [0.5, 0.9]       # median and "busy-day" forecasts
+  drop_last_days: 2           # newest days can be incomplete
+  data_end: null              # freeze for reproducible runs, e.g. "2026-10-20"
+  test_start: "2025-01-01"    # main test period starts here
+  step_days: 28               # refit every 4 weeks in the rolling-origin evaluation
+  # true  = use the target day's weather as if we had a perfect weather forecast
+  # false = only use weather observed up to the forecast origin
+  use_target_day_weather: true
+
+weather:
+  latitude: 40.7128
+  longitude: -74.0060
+  timezone: America/New_York
+  path: data/external/weather_nyc.parquet
+
+lightgbm:
+  n_estimators: 300
+  learning_rate: 0.05
+  num_leaves: 31
+  min_child_samples: 50
+  subsample: 0.8
+  subsample_freq: 1
+  colsample_bytree: 0.8
+  reg_lambda: 1.0
+  random_state: 42

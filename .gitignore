@@ -49,7 +49,6 @@ docs/
 # ==============================
 # Machine Learning Models
 # ==============================
-models/
 checkpoints/
 *.pkl
 *.pickle
