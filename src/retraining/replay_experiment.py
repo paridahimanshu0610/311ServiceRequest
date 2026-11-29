@@ -22,6 +22,7 @@ from src.drift.stats import PageHinkley
 from src.drift.suite import DriftSuite
 from src.models.base import quantile_col
 from src.models.lightgbm_model import LGBMForecaster
+from src.models.ridge_model import RidgeForecaster
 from src.retraining.policies import Policy, PolicyState, TimeBased
 from src.retraining.replay_data import ReplayData
 
@@ -34,7 +35,9 @@ DEFAULTS = {
               "persist_days": 3, "cooldown_days": 7, "false_alarm_budget": 5,
               "ph_delta": 0.5, "ph_grid": [4, 6, 8, 12, 16, 24, 32, 48],
               "adwin_grid": [0.3, 0.1, 0.05, 0.01, 0.002, 0.0005, 0.0001]},
-    "model": {"window_days": None, "lgbm": {"n_estimators": 150, "learning_rate": 0.1},
+    "model": {"family": "lgbm", "window_days": None, "lgbm": {"n_estimators": 150, "learning_rate": 0.1},
+              "ridge": {"mode": "rff", "alpha": 1e-2, "n_features": 800, "gamma": 0.5, "cat_strength": 1.0,
+                        "half_life_days": None, "warm_half_life_days": 90},
               "warm": {"window_days": 90, "n_new_trees": 40, "refresh_every": 8}},
     "freshness": {"windows": [60, 120, 240, 365, None], "ages": [0, 28, 84, 168], "block_days": 28},
     "policies": {"time_days": [7, 14, 28, 56], "volume_fracs": [0.015, 0.03], "perf_ratios": [1.2, 1.35]},
@@ -61,15 +64,27 @@ class ModelSpec:
     quantiles: tuple = ()
     lgbm_params: dict = field(default_factory=lambda: {"n_estimators": 150, "learning_rate": 0.1})
     exclude_prefixes: tuple = ()
+    family: str = "lgbm"                    # "lgbm" or "ridge"
+    ridge_params: dict = field(default_factory=lambda: {"mode": "rff", "alpha": 1e-2})
+    warm_half_life_days: float | None = None   # ridge only: fading used by stateful updates (None = use ridge_params)
 
     @classmethod
     def from_settings(cls, st: dict, **over) -> "ModelSpec":
         m = st["model"]
+        ridge = dict(m.get("ridge", {}))
+        warm_hl = ridge.pop("warm_half_life_days", None)
         kw = dict(window_days=m["window_days"], lgbm_params=dict(m["lgbm"]),
                   warm_window_days=m["warm"]["window_days"], n_new_trees=m["warm"]["n_new_trees"],
-                  warm_refresh_every=m["warm"]["refresh_every"])
+                  warm_refresh_every=m["warm"]["refresh_every"], family=m.get("family", "lgbm"),
+                  ridge_params=ridge, warm_half_life_days=warm_hl)
         kw.update(over)
         return cls(**kw)
+
+    def label(self) -> str:
+        if self.family == "ridge":
+            p = self.ridge_params
+            return f"ridge_{p.get('mode', 'rff')}"
+        return "lgbm"
 
 
 @dataclass
@@ -82,15 +97,30 @@ class ReplayResult:
     spec: ModelSpec
 
 
+def make_model(spec: ModelSpec, warm: bool = False):
+    """A fresh, untrained forecaster of the family named in the spec."""
+    if spec.family == "ridge":
+        p = dict(spec.ridge_params)
+        if warm and spec.warm_half_life_days:
+            p["half_life_days"] = spec.warm_half_life_days      # stateful updates fade old days smoothly
+        return RidgeForecaster(quantiles=spec.quantiles, **p)
+    return LGBMForecaster(spec.quantiles, exclude_prefixes=spec.exclude_prefixes, **spec.lgbm_params)
+
+
 def _fit(rd: ReplayData, spec: ModelSpec, end_i: int, prev, updates_since_full: int):
     t0 = time.perf_counter()
     warm = spec.warm_start and prev is not None and updates_since_full < spec.warm_refresh_every
-    window = spec.warm_window_days if warm else spec.window_days
+    if warm and spec.family == "ridge":
+        # exact update: only the days after the previous model's last day are added (no overlap, no gap)
+        window = max(end_i - rd.idx(prev.last_day), 1)
+    else:
+        window = spec.warm_window_days if warm else spec.window_days
     lo, hi, _ = rd.window_slice(end_i, window)
-    model = LGBMForecaster(spec.quantiles, exclude_prefixes=spec.exclude_prefixes, **spec.lgbm_params)
     if warm:
+        model = make_model(spec, warm=True)
         model.fit(rd.tbl.iloc[lo:hi], warm_start=prev, n_new_trees=spec.n_new_trees)
     else:
+        model = make_model(spec, warm=spec.warm_start and spec.family == "ridge")
         model.fit(rd.tbl.iloc[lo:hi])
     return model, ("warm" if warm else "scratch"), hi - lo, time.perf_counter() - t0
 
@@ -109,7 +139,8 @@ def run_replay(rd: ReplayData, spec: ModelSpec, policy: Policy, start, end=None,
     train_end = si - h                                   # labels known before the replay starts
     model, kind, n_rows, secs = _fit(rd, spec, train_end, None, 0)
     retrains = [{"day": rd.days[si], "trained_through": rd.days[train_end], "reason": "initial",
-                 "kind": kind, "rows": n_rows, "seconds": secs, "trees": model.n_trees}]
+                 "kind": kind, "rows": n_rows, "seconds": secs, "trees": getattr(model, "n_trees", 0),
+                 "params": getattr(model, "n_params", np.nan)}]
     if suite is not None:
         suite.set_reference(train_end)
     rows_at_last_train, updates_since_full, pending = n_rows, 0, None
@@ -155,7 +186,8 @@ def run_replay(rd: ReplayData, spec: ModelSpec, policy: Policy, start, end=None,
             pending = (i + h, model_new)
             prev_model, train_end, rows_at_last_train = model_new, i, n_rows
             retrains.append({"day": rd.days[min(i + h, ei)], "trained_through": rd.days[i], "reason": reason,
-                             "kind": kind, "rows": n_rows, "seconds": secs, "trees": model_new.n_trees})
+                             "kind": kind, "rows": n_rows, "seconds": secs, "trees": getattr(model_new, "n_trees", 0),
+                             "params": getattr(model_new, "n_params", np.nan)})
             if suite is not None:
                 suite.set_reference(i)
             policy.on_retrain()

@@ -72,6 +72,7 @@ retraining:
   model:
     window_days: null             # set by E1 (None = all history)
     lgbm: {n_estimators: 150, learning_rate: 0.1}
+    ridge: {mode: rff, alpha: 0.01, n_features: 500, gamma: 0.5, cat_strength: 0.25, interactions: true, warm_half_life_days: 90}
   freshness:
     windows: [60, 120, 240, 365, null]    # null = all history
     ages: [0, 28, 84, 168]

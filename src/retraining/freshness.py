@@ -23,10 +23,16 @@ MIN_TRAIN_DAYS = 30     # skip a (window, age) combination if it leaves fewer th
 
 
 def freshness_grid(rd: ReplayData, windows, ages, start, end=None, block_days: int = 28,
-                   lgbm_params: dict | None = None, progress: bool = True) -> pd.DataFrame:
-    """Long table: window, age, block_start, category, abs_err, y_sum."""
+                   lgbm_params: dict | None = None, progress: bool = True, model_factory=None) -> pd.DataFrame:
+    """Long table: window, age, block_start, category, abs_err, y_sum.
+
+    model_factory: optional callable returning an untrained forecaster (default: LightGBM with lgbm_params).
+    """
     h = rd.horizon
     lgbm_params = lgbm_params or {"n_estimators": 150, "learning_rate": 0.1}
+    if model_factory is None:
+        def model_factory():
+            return LGBMForecaster((), **lgbm_params)
     si = rd.idx(start)
     ei = rd.idx(end) if end is not None else len(rd.days) - 1
     blocks = [(b, min(b + block_days - 1, ei)) for b in range(si, ei + 1, block_days)]
@@ -40,7 +46,7 @@ def freshness_grid(rd: ReplayData, windows, ages, start, end=None, block_days: i
         lo, hi, _ = rd.window_slice(train_end, win)
         if hi - lo < MIN_TRAIN_DAYS * rd.n_series:
             continue
-        model = LGBMForecaster((), **lgbm_params).fit(rd.tbl.iloc[lo:hi])
+        model = model_factory().fit(rd.tbl.iloc[lo:hi])
         tl, th = int(rd.lo[b]), int(rd.hi[e])
         test = rd.tbl.iloc[tl:th]
         pred = model.predict(test)["point"].to_numpy()
@@ -76,3 +82,25 @@ def choose_window(wape: pd.DataFrame, tol: float = 0.01):
     ok.sort(key=lambda x: 10 ** 9 if x == "all" else x)
     pick = ok[0]
     return None if pick == "all" else int(pick)
+
+
+def tune_per_window(rd: ReplayData, windows, alphas, make_model, start, end=None, block_days: int = 28,
+                    progress: bool = False):
+    """Pick the ridge penalty separately for every training window.
+
+    A short window has few rows for many columns, so it needs a stronger penalty than a long one. Comparing
+    windows with one shared penalty would blame the window for what is really under-regularisation.
+    make_model(alpha) -> untrained forecaster. Models are trained on the window before each block (age 0)
+    and scored on the block. Returns (best alpha per window, WAPE table with windows as rows).
+    """
+    rows = {}
+    for a in alphas:
+        g = freshness_grid(rd, windows, [0], start, end, block_days, progress=progress,
+                           model_factory=lambda a=a: make_model(a))
+        t = g.groupby("window").agg(ae=("abs_err", "sum"), y=("y_sum", "sum"))
+        rows[a] = t["ae"] / t["y"]
+    table = pd.DataFrame(rows)
+    order = sorted(table.index, key=lambda x: 10 ** 9 if x == "all" else x)
+    table = table.loc[order]
+    best = {(None if w == "all" else int(w)): float(table.loc[w].idxmin()) for w in table.index}
+    return best, table
